@@ -807,6 +807,57 @@ fn test_cli_help_with_assert_cmd() {
     let help = String::from_utf8(output).expect("CLI help is valid UTF-8");
     assert!(help.contains("backup"));
     assert!(help.contains("maintenance"));
+    assert!(help.contains("--data-dir"));
+}
+
+#[test]
+fn cli_requires_data_dir_in_unconfigured_working_directory() {
+    let dir = tempfile::tempdir().expect("create working directory");
+    let output = Command::new(env!("CARGO_BIN_EXE_pwd_manager"))
+        .current_dir(dir.path())
+        .arg("list")
+        .output()
+        .expect("run pwd_manager");
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("No data directory configured"), "{stderr}");
+    assert!(!dir.path().join("data").exists());
+}
+
+#[test]
+fn cli_uses_configured_or_existing_data_directory() {
+    let dir = tempfile::tempdir().expect("create working directory");
+    let configured_data = dir.path().join("configured-data");
+    let output = Command::new(env!("CARGO_BIN_EXE_pwd_manager"))
+        .current_dir(dir.path())
+        .args(["list", "--data-dir"])
+        .arg(&configured_data)
+        .output()
+        .expect("run pwd_manager");
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(configured_data.join("output/vault.redb").is_file());
+    assert!(!dir.path().join("data").exists());
+
+    let existing_data = dir.path().join("existing-working-directory");
+    std::fs::create_dir_all(existing_data.join("data")).expect("create existing data directory");
+    let output = Command::new(env!("CARGO_BIN_EXE_pwd_manager"))
+        .current_dir(&existing_data)
+        .arg("list")
+        .output()
+        .expect("run pwd_manager");
+
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(existing_data.join("data/output/vault.redb").is_file());
 }
 
 #[test]

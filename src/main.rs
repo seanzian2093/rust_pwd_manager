@@ -1,6 +1,6 @@
 use std::{
     io::Write,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
@@ -86,12 +86,15 @@ fn main() {
 }
 
 fn unlock_key_file(
-    key_file: &str,
+    key_file: &Path,
     create_if_missing: bool,
     passphrase_file: Option<&str>,
 ) -> Result<chacha20poly1305::Key, UpstreamError> {
-    if !create_if_missing && !Path::new(key_file).exists() {
-        return Err(UpstreamError::Other(format!("{} does not exist", key_file)));
+    if !create_if_missing && !key_file.exists() {
+        return Err(UpstreamError::Other(format!(
+            "{} does not exist",
+            key_file.display()
+        )));
     }
     let confirm = key_file_requires_confirmation(key_file)?;
     let passphrase = resolve_master_passphrase(passphrase_file.map(Path::new), confirm)?;
@@ -102,10 +105,34 @@ fn unlock_key_file(
     }
 }
 
-fn run() -> Result<(), UpstreamError> {
-    let cli = Cli::parse();
+fn resolve_data_path(
+    path: Option<PathBuf>,
+    data_dir: Option<&Path>,
+    default_relative_path: &str,
+) -> Result<PathBuf, UpstreamError> {
+    if let Some(path) = path {
+        return Ok(path);
+    }
 
-    match cli.command {
+    let data_dir = match data_dir {
+        Some(path) => path,
+        None if Path::new("data").is_dir() => Path::new("data"),
+        None => {
+            return Err(UpstreamError::Other(
+                "No data directory configured; pass --data-dir DIR or run from a directory containing an existing ./data folder"
+                    .to_string(),
+            ));
+        }
+    };
+
+    Ok(data_dir.join(default_relative_path))
+}
+
+fn run() -> Result<(), UpstreamError> {
+    let Cli { data_dir, command } = Cli::parse();
+    let data_dir = data_dir.as_deref();
+
+    match command {
         Commands::Add {
             account_name,
             user_name,
@@ -117,6 +144,9 @@ fn run() -> Result<(), UpstreamError> {
             key_file,
             output,
         } => {
+            let key_file = resolve_data_path(key_file, data_dir, "input/key.txt")?;
+            let output = resolve_data_path(output, data_dir, "output/vault.redb")?;
+
             let source = match (&password_file, password_stdin) {
                 (Some(p), _) => SecretSource::File(Path::new(p)),
                 (None, true) => SecretSource::Stdin,
@@ -160,6 +190,9 @@ fn run() -> Result<(), UpstreamError> {
             key_file,
             input,
         } => {
+            let key_file = resolve_data_path(key_file, data_dir, "input/key.txt")?;
+            let input = resolve_data_path(input, data_dir, "output/vault.redb")?;
+
             // Do not create or replace a missing key while finding.
             let key = unlock_key_file(&key_file, false, master_passphrase_file.as_deref())?;
             let cred = find_and_decrypt(&account, &key, &input)?;
@@ -234,10 +267,12 @@ fn run() -> Result<(), UpstreamError> {
             }
         }
         Commands::Delete { account, input } => {
+            let input = resolve_data_path(input, data_dir, "output/vault.redb")?;
             delete_credential(&input, &account)?;
             println!("Deleted credentials for account: {}", account);
         }
         Commands::List { input } => {
+            let input = resolve_data_path(input, data_dir, "output/vault.redb")?;
             let accounts = list_accounts(&input)?;
             if accounts.is_empty() {
                 println!("No credentials stored.");
@@ -254,6 +289,8 @@ fn run() -> Result<(), UpstreamError> {
             key_file,
             output,
         } => {
+            let key_file = resolve_data_path(key_file, data_dir, "input/key.txt")?;
+            let output = resolve_data_path(output, data_dir, "output/vault.redb")?;
             let key = unlock_key_file(&key_file, false, master_passphrase_file.as_deref())?;
             let count = import_legacy_json_with_nonce(
                 &legacy_input,
@@ -261,7 +298,7 @@ fn run() -> Result<(), UpstreamError> {
                 legacy_nonce_file.as_deref().map(Path::new),
                 &output,
             )?;
-            println!("Imported {} credential(s) into {}", count, output);
+            println!("Imported {} credential(s) into {}", count, output.display());
         }
         Commands::Export {
             input,
@@ -269,13 +306,16 @@ fn run() -> Result<(), UpstreamError> {
             master_passphrase_file,
             key_file,
         } => {
+            let input = resolve_data_path(input, data_dir, "output/vault.redb")?;
+            let key_file = resolve_data_path(key_file, data_dir, "input/key.txt")?;
             let key = unlock_key_file(&key_file, false, master_passphrase_file.as_deref())?;
             let count = export_credentials(&input, &key, &output)?;
             println!("Exported {} credential(s) to {}", count, output);
         }
         Commands::Backup { input, output } => {
+            let input = resolve_data_path(input, data_dir, "output/vault.redb")?;
             backup_vault(&input, &output)?;
-            println!("Backed up vault {} to {}", input, output);
+            println!("Backed up vault {} to {}", input.display(), output);
             eprintln!("Keep the backup separate from the key file and master passphrase.");
         }
         Commands::Restore { input, output } => {
@@ -287,10 +327,14 @@ fn run() -> Result<(), UpstreamError> {
         }
         Commands::Maintenance { command } => match command {
             MaintenanceCommands::Compact { input } => {
+                let input = resolve_data_path(input, data_dir, "output/vault.redb")?;
                 if compact_vault(&input)? {
-                    println!("Compacted vault: {}", input);
+                    println!("Compacted vault: {}", input.display());
                 } else {
-                    println!("No further compaction was possible for vault: {}", input);
+                    println!(
+                        "No further compaction was possible for vault: {}",
+                        input.display()
+                    );
                 }
             }
         },
@@ -305,6 +349,8 @@ fn run() -> Result<(), UpstreamError> {
             input,
             key_file,
         } => {
+            let input = resolve_data_path(input, data_dir, "output/vault.redb")?;
+            let key_file = resolve_data_path(key_file, data_dir, "input/key.txt")?;
             let password = match (&password_file, set_password) {
                 (Some(p), _) => Some(resolve_secret(
                     SecretSource::File(Path::new(p)),

@@ -1,6 +1,6 @@
 [package]
 name = "pwd_manager"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 include = ["src/**/*", "Cargo.toml", "*.md", "scripts/**/*", "tests/**/*"]
 homepage = "https://github.com/seanzian2093/rust_pwd_manager"

@@ -46,11 +46,25 @@ By default, the app uses:
 
 | File | Default path | Contents |
 | --- | --- | --- |
-| Vault | `data/output/vault.redb` | Encrypted credential records and plaintext account-name keys |
-| Key file | `data/input/key.txt` | The data-encryption key wrapped using your master passphrase |
+| Vault | `<data-dir>/output/vault.redb` | Encrypted credential records and plaintext account-name keys |
+| Key file | `<data-dir>/input/key.txt` | The data-encryption key wrapped using your master passphrase |
 
 The vault and key are separate. Protect both from loss. The account names used by `list`
 are not encrypted, so anyone who can read the vault file may learn which services you use.
+
+Set `--data-dir DIR` to choose the base directory for default vault and key paths. This
+global option works before or after a subcommand, for example:
+
+```sh
+pwd_manager --data-dir "$HOME/my-password-data" list
+pwd_manager add example-service --user-name my-login --data-dir "$HOME/my-password-data"
+```
+
+Without `--data-dir`, the app uses `./data` only if that directory already exists in the
+current working directory. Otherwise, commands that need default vault or key paths fail
+with an instruction to provide `--data-dir`; they do not create a new `data/` directory
+in an arbitrary working directory. Explicit `--input`, `--output`, and `--key-file` paths
+are used as provided.
 
 Most commands accept `--input` or `--output` to choose another vault path. Commands that
 unlock the vault also accept `--key-file`. Use the same vault and matching key file for

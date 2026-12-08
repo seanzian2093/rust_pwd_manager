@@ -1,4 +1,5 @@
 use clap::{Parser, Subcommand};
+use std::path::PathBuf;
 
 use crate::{SecurityQuestion, SubCredential};
 
@@ -38,6 +39,10 @@ pub(crate) fn parse_sub_credential(s: &str) -> Result<SubCredential, String> {
     arg_required_else_help = true
 )]
 pub struct Cli {
+    /// Base directory for default key and vault paths
+    #[arg(long = "data-dir", global = true, value_name = "DIR")]
+    pub data_dir: Option<PathBuf>,
+
     /// Subcommands: add, find
     #[command(subcommand)]
     pub command: Commands,
@@ -82,21 +87,12 @@ pub enum Commands {
         sub_file: Option<String>,
 
         /// Path to the Argon2-wrapped key file (created or upgraded if needed)
-        #[arg(
-            long = "key-file",
-            value_name = "PATH",
-            default_value = "data/input/key.txt"
-        )]
-        key_file: String,
+        #[arg(long = "key-file", value_name = "PATH")]
+        key_file: Option<PathBuf>,
 
         /// Path to the vault file (redb; created if missing)
-        #[arg(
-            short = 'o',
-            long = "output",
-            value_name = "FILE",
-            default_value = "data/output/vault.redb"
-        )]
-        output: String,
+        #[arg(short = 'o', long = "output", value_name = "FILE")]
+        output: Option<PathBuf>,
     },
 
     /// Find a credential by account name
@@ -140,44 +136,25 @@ pub enum Commands {
         master_passphrase_file: Option<String>,
 
         /// Path to the Argon2-wrapped key file
-        #[arg(
-            long = "key-file",
-            value_name = "PATH",
-            default_value = "data/input/key.txt"
-        )]
-        key_file: String,
+        #[arg(long = "key-file", value_name = "PATH")]
+        key_file: Option<PathBuf>,
 
         /// Path to the vault file to read from
-        #[arg(
-            short = 'i',
-            long = "input",
-            value_name = "FILE",
-            default_value = "data/output/vault.redb"
-        )]
-        input: String,
+        #[arg(short = 'i', long = "input", value_name = "FILE")]
+        input: Option<PathBuf>,
     },
 
     /// Delete a credential by account name
     Delete {
         account: String,
-        #[arg(
-            short = 'i',
-            long = "input",
-            value_name = "FILE",
-            default_value = "data/output/vault.redb"
-        )]
-        input: String,
+        #[arg(short = 'i', long = "input", value_name = "FILE")]
+        input: Option<PathBuf>,
     },
 
     /// List every stored account name
     List {
-        #[arg(
-            short = 'i',
-            long = "input",
-            value_name = "FILE",
-            default_value = "data/output/vault.redb"
-        )]
-        input: String,
+        #[arg(short = 'i', long = "input", value_name = "FILE")]
+        input: Option<PathBuf>,
     },
 
     /// Import credentials from the legacy per-field JSON store into the vault
@@ -195,33 +172,19 @@ pub enum Commands {
         master_passphrase_file: Option<String>,
 
         /// Path to the wrapped key file used to encrypt the legacy store
-        #[arg(
-            long = "key-file",
-            value_name = "PATH",
-            default_value = "data/input/key.txt"
-        )]
-        key_file: String,
+        #[arg(long = "key-file", value_name = "PATH")]
+        key_file: Option<PathBuf>,
 
         /// Path to the vault file to import into (created if missing)
-        #[arg(
-            short = 'o',
-            long = "output",
-            value_name = "FILE",
-            default_value = "data/output/vault.redb"
-        )]
-        output: String,
+        #[arg(short = 'o', long = "output", value_name = "FILE")]
+        output: Option<PathBuf>,
     },
 
     /// Export all credentials to a new owner-only plaintext JSON file
     Export {
         /// Path to the vault file to export
-        #[arg(
-            short = 'i',
-            long = "input",
-            value_name = "FILE",
-            default_value = "data/output/vault.redb"
-        )]
-        input: String,
+        #[arg(short = 'i', long = "input", value_name = "FILE")]
+        input: Option<PathBuf>,
 
         /// Destination JSON file; must not already exist
         #[arg(long = "output", value_name = "FILE", required = true)]
@@ -232,24 +195,15 @@ pub enum Commands {
         master_passphrase_file: Option<String>,
 
         /// Path to the Argon2-wrapped key file
-        #[arg(
-            long = "key-file",
-            value_name = "PATH",
-            default_value = "data/input/key.txt"
-        )]
-        key_file: String,
+        #[arg(long = "key-file", value_name = "PATH")]
+        key_file: Option<PathBuf>,
     },
 
     /// Create an owner-only backup of an existing vault
     Backup {
         /// Path to the vault file to back up
-        #[arg(
-            short = 'i',
-            long = "input",
-            value_name = "FILE",
-            default_value = "data/output/vault.redb"
-        )]
-        input: String,
+        #[arg(short = 'i', long = "input", value_name = "FILE")]
+        input: Option<PathBuf>,
 
         /// New backup file path; existing files are never overwritten
         #[arg(long = "output", value_name = "FILE", required = true)]
@@ -303,19 +257,10 @@ pub enum Commands {
         #[arg(long = "master-passphrase-file", value_name = "PATH")]
         master_passphrase_file: Option<String>,
 
-        #[arg(
-            short = 'i',
-            long = "input",
-            value_name = "FILE",
-            default_value = "data/output/vault.redb"
-        )]
-        input: String,
-        #[arg(
-            long = "key-file",
-            value_name = "PATH",
-            default_value = "data/input/key.txt"
-        )]
-        key_file: String,
+        #[arg(short = 'i', long = "input", value_name = "FILE")]
+        input: Option<PathBuf>,
+        #[arg(long = "key-file", value_name = "PATH")]
+        key_file: Option<PathBuf>,
     },
 }
 
@@ -324,12 +269,7 @@ pub enum MaintenanceCommands {
     /// Compact a vault to reclaim space from deleted or replaced records
     Compact {
         /// Path to the vault file
-        #[arg(
-            short = 'i',
-            long = "input",
-            value_name = "FILE",
-            default_value = "data/output/vault.redb"
-        )]
-        input: String,
+        #[arg(short = 'i', long = "input", value_name = "FILE")]
+        input: Option<PathBuf>,
     },
 }
